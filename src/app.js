@@ -831,6 +831,8 @@ function renderData() {
       removeCustomerRecord(button.dataset.customerId, button);
     };
   });
+  // Re-apply active search/group/day filters after each customer-list refresh.
+  filterCustomerRows();
   const centerFilter = $("customerCenterFilter");
   if (centerFilter) {
     const selectedCenter = centerFilter.value;
@@ -1283,7 +1285,7 @@ function renderCustomerCallResults() {
   }).join("") || '<p class="customer-picker-empty">इस Filter में कोई सक्रिय ग्राहक नहीं मिला। Group, Collection Day, Date या Search बदलकर देखें।</p>';
 }
 function filterCustomerRows() {
-  const normalize = value => String(value || "").trim().replace(/\\s+/g, " ").toLocaleLowerCase();
+  const normalize = value => String(value || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
   const q = normalize($("customerFilter")?.value);
   const center = normalize($("customerCenterFilter")?.value);
   const day = normalize($("customerDayFilter")?.value);
