@@ -845,9 +845,11 @@ function renderData() {
     const customerLoans = loans.filter(l => l.customer_id === c.id);
     const customerCollected = customerLoans.reduce((sum,l) => sum + loanFigures(l,totalsByLoan).collected,0);
     const customerOsp = customerLoans.reduce((sum,l) => sum + loanFigures(l,totalsByLoan).outstanding,0);
-    return `<tr><td>${esc(formatCustomerId(c.customer_code))}</td><td><strong>${esc(c.full_name || "—")}</strong></td><td>${esc(phone(c.contact_number) || "—")}</td><td>${customerLoans.length}</td><td>${money(customerCollected)}</td><td><strong>${money(customerOsp)}</strong></td><td><button type="button" class="khata-open-btn" data-customer-id="${esc(c.id)}">खाता खोलें</button></td></tr>`;
+    return `<tr data-day="${esc(c.collection_day || "")}" data-house="${esc(c.center_name || "")}" data-search="${esc([c.customer_code,c.full_name,c.contact_number,c.area,c.address].join(" "))}"><td>${esc(formatCustomerId(c.customer_code))}</td><td><strong>${esc(c.full_name || "—")}</strong></td><td>${esc(phone(c.contact_number) || "—")}</td><td>${customerLoans.length}</td><td>${money(customerCollected)}</td><td><strong>${money(customerOsp)}</strong></td><td><button type="button" class="khata-open-btn" data-customer-id="${esc(c.id)}">खाता खोलें</button></td></tr>`;
   }).join("");
   $("loanCustomerAccounts").innerHTML = accountRows || `<tr><td colspan="7" class="empty">कोई ग्राहक खाता नहीं मिला।</td></tr>`;
+  refreshAccountHouseFilter(operationalCustomers);
+  filterCustomerAccounts();
   $("loanCustomerAccounts").querySelectorAll(".khata-open-btn").forEach(button => {
     button.addEventListener("click", () => {
       const customerId = button.dataset.customerId;
@@ -1277,6 +1279,40 @@ function renderCustomerCallResults() {
     const dial = String(number || "").replace(/[^\d+]/g, "");
     return '<article class="customer-call-row"><div class="customer-call-info"><strong>' + esc(c.full_name || "—") + '</strong><small>' + esc(formatCustomerId(c.customer_code)) + ' · ' + esc(number || "मोबाइल उपलब्ध नहीं") + ' · ' + esc(c.center_name || "") + ' · ' + esc(c.collection_day || "दिन तय नहीं") + '</small></div>' + (dial ? '<a class="customer-call-action" href="tel:' + esc(dial) + '" aria-label="' + esc(c.full_name) + ' को कॉल करें">Call</a>' : '<span class="muted">नंबर नहीं है</span>') + '</article>';
   }).join("") || '<p class="customer-picker-empty">इस Filter में कोई सक्रिय ग्राहक नहीं मिला। Group, Collection Day, Date या Search बदलकर देखें।</p>';
+}
+function refreshAccountHouseFilter(sourceCustomers) {
+  const houseFilter = $("accountHouseFilter");
+  if (!houseFilter) return;
+  const selectedHouse = houseFilter.value;
+  const selectedDay = $("accountDayFilter")?.value || "";
+  const source = sourceCustomers || customers.filter(c => c.is_active !== false && (c.customer_status || "ACTIVE") === "ACTIVE");
+  const dayCustomers = source.filter(c => !selectedDay || String(c.collection_day || "").trim().toLocaleLowerCase() === selectedDay.trim().toLocaleLowerCase());
+  const houses = [...new Set(dayCustomers.map(c => String(c.center_name || "").trim()).filter(Boolean))].sort((x,y) => x.localeCompare(y));
+  houseFilter.innerHTML = '<option value="">सभी House / Center</option>' + houses.map(name => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join("");
+  if (houses.includes(selectedHouse)) houseFilter.value = selectedHouse;
+}
+function filterCustomerAccounts() {
+  const norm = value => String(value || "").normalize("NFKC").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+  const day = norm($("accountDayFilter")?.value);
+  const house = norm($("accountHouseFilter")?.value);
+  const query = norm($("accountSearch")?.value);
+  const tbody = $("loanCustomerAccounts");
+  if (!tbody) return;
+  const rows = [...tbody.querySelectorAll("tr[data-day]")];
+  let visible = 0;
+  rows.forEach(row => {
+    const match = (!day || norm(row.dataset.day) === day) && (!house || norm(row.dataset.house) === house) && (!query || norm(row.dataset.search + " " + row.textContent).includes(query));
+    row.hidden = !match;
+    row.style.display = match ? "" : "none";
+    if (match) visible++;
+  });
+  tbody.querySelector("#accountFilterEmpty")?.remove();
+  if (rows.length && !visible && (day || house || query)) {
+    const empty = document.createElement("tr");
+    empty.id = "accountFilterEmpty";
+    empty.innerHTML = '<td colspan="7" class="empty">इस Collection Day / House में कोई ग्राहक नहीं मिला।</td>';
+    tbody.appendChild(empty);
+  }
 }
 function refreshCustomerHouseFilter(sourceCustomers) {
   const centerFilter = $("customerCenterFilter");
@@ -3406,9 +3442,9 @@ async function boot() {
     }, "repaymentSchedulePrint", "AJSF-Repayment-Schedule.pdf", "Repayment Schedule PDF Downloads में सेव हो गई है।", {fitOnePage:true});
   });
   $("printScheduleBtn").addEventListener("click", printRepaymentSchedule);
-  $("customerFilter").addEventListener("input", filterCustomerRows);
-  $("customerCenterFilter").addEventListener("change", filterCustomerRows);
-  $("customerDayFilter").addEventListener("change", () => { refreshCustomerHouseFilter(); filterCustomerRows(); });
+  $("accountSearch").addEventListener("input", filterCustomerAccounts);
+  $("accountHouseFilter").addEventListener("change", filterCustomerAccounts);
+  $("accountDayFilter").addEventListener("change", () => { refreshAccountHouseFilter(); filterCustomerAccounts(); });
   $("statementSearch").addEventListener("input", filterStatementCustomers);
   $("statementCustomer").addEventListener("change", renderCustomerStatement);
   $("downloadStatementPdfBtn").addEventListener("click", () => {
