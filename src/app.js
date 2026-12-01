@@ -833,13 +833,7 @@ function renderData() {
   });
   // Re-apply active search/group/day filters after each customer-list refresh.
   filterCustomerRows();
-  const centerFilter = $("customerCenterFilter");
-  if (centerFilter) {
-    const selectedCenter = centerFilter.value;
-    const centers = [...new Set(operationalCustomers.map(c => String(c.center_name || "").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-    centerFilter.innerHTML = "<option value=\"\">सभी Center / House</option>" + centers.map(name => "<option value=\"" + esc(name) + "\">" + esc(name) + "</option>").join("");
-    if (centers.includes(selectedCenter)) centerFilter.value = selectedCenter;
-  }
+  refreshCustomerHouseFilter(operationalCustomers);
   const loanFilter = $("loanCustomerFilter");
   if (loanFilter) {
     const selectedLoanCustomer = loanFilter.value;
@@ -1283,6 +1277,17 @@ function renderCustomerCallResults() {
     const dial = String(number || "").replace(/[^\d+]/g, "");
     return '<article class="customer-call-row"><div class="customer-call-info"><strong>' + esc(c.full_name || "—") + '</strong><small>' + esc(formatCustomerId(c.customer_code)) + ' · ' + esc(number || "मोबाइल उपलब्ध नहीं") + ' · ' + esc(c.center_name || "") + ' · ' + esc(c.collection_day || "दिन तय नहीं") + '</small></div>' + (dial ? '<a class="customer-call-action" href="tel:' + esc(dial) + '" aria-label="' + esc(c.full_name) + ' को कॉल करें">Call</a>' : '<span class="muted">नंबर नहीं है</span>') + '</article>';
   }).join("") || '<p class="customer-picker-empty">इस Filter में कोई सक्रिय ग्राहक नहीं मिला। Group, Collection Day, Date या Search बदलकर देखें।</p>';
+}
+function refreshCustomerHouseFilter(sourceCustomers) {
+  const centerFilter = $("customerCenterFilter");
+  if (!centerFilter) return;
+  const selectedCenter = centerFilter.value;
+  const selectedDay = $("customerDayFilter")?.value || "";
+  const source = sourceCustomers || customers.filter(c => c.is_active !== false && (c.customer_status || "ACTIVE") === "ACTIVE");
+  const dayCustomers = source.filter(c => !selectedDay || String(c.collection_day || "").trim().toLocaleLowerCase() === selectedDay.trim().toLocaleLowerCase());
+  const houses = [...new Set(dayCustomers.map(c => String(c.center_name || "").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  centerFilter.innerHTML = '<option value="">सभी House / Center</option>' + houses.map(name => '<option value="' + esc(name) + '">' + esc(name) + '</option>').join("");
+  if (houses.includes(selectedCenter)) centerFilter.value = selectedCenter;
 }
 function filterCustomerRows() {
   const normalize = value => String(value || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
@@ -3403,7 +3408,7 @@ async function boot() {
   $("printScheduleBtn").addEventListener("click", printRepaymentSchedule);
   $("customerFilter").addEventListener("input", filterCustomerRows);
   $("customerCenterFilter").addEventListener("change", filterCustomerRows);
-  $("customerDayFilter").addEventListener("change", filterCustomerRows);
+  $("customerDayFilter").addEventListener("change", () => { refreshCustomerHouseFilter(); filterCustomerRows(); });
   $("statementSearch").addEventListener("input", filterStatementCustomers);
   $("statementCustomer").addEventListener("change", renderCustomerStatement);
   $("downloadStatementPdfBtn").addEventListener("click", () => {
