@@ -1292,7 +1292,7 @@ function refreshAccountHouseFilter(sourceCustomers) {
   if (houses.includes(selectedHouse)) houseFilter.value = selectedHouse;
 }
 function filterCustomerAccounts() {
-  const norm = value => String(value || "").normalize("NFKC").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+  const norm = value => String(value || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
   const day = norm($("accountDayFilter")?.value);
   const house = norm($("accountHouseFilter")?.value);
   const query = norm($("accountSearch")?.value);
